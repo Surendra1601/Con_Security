@@ -1,0 +1,53 @@
+# Prometheus Alerting Rules for Falco
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: falco-security-rules
+  namespace: monitoring
+  labels: {release: prometheus}
+spec:
+  groups:
+    - name: falco.critical
+      interval: 15s
+      rules:
+        - alert: FalcoCriticalEvent
+          expr: increase(falco_events{priority="Critical"}[1m]) > 0
+          labels: {severity: critical}
+          annotations: {summary: "Critical: {{ $labels.rule }}", description: "Container: {{ $labels.container_name }}, NS: {{ $labels.k8s_ns_name }}"}
+        - alert: PrivilegeEscalation
+          expr: increase(falco_events{rule=~".*[Pp]rivilege.*"}[1m]) > 0
+          labels: {severity: critical}
+          annotations: {summary: "Privilege escalation in {{ $labels.k8s_ns_name }}"}
+        - alert: ContainerEscape
+          expr: increase(falco_events{rule=~".*[Ee]scape.*|.*nsenter.*|.*docker.sock.*"}[1m]) > 0
+          labels: {severity: critical}
+          annotations: {summary: "Container escape attempt: {{ $labels.rule }}"}
+        - alert: CryptoMining
+          expr: increase(falco_events{rule=~".*[Cc]rypto.*|.*[Mm]ining.*"}[1m]) > 0
+          labels: {severity: critical}
+          annotations: {summary: "Crypto mining detected"}
+    - name: falco.warning
+      interval: 30s
+      rules:
+        - alert: FalcoWarningEvents
+          expr: increase(falco_events{priority="Warning"}[5m]) > 3
+          for: 1m
+          labels: {severity: warning}
+          annotations: {summary: "Multiple warnings: {{ $labels.rule }}"}
+        - alert: ShellSpawned
+          expr: increase(falco_events{rule=~".*[Ss]hell.*"}[5m]) > 0
+          labels: {severity: warning}
+          annotations: {summary: "Shell in container {{ $labels.k8s_ns_name }}"}
+    - name: falco.health
+      interval: 60s
+      rules:
+        - alert: FalcoDown
+          expr: absent(up{job=~".*falco.*"}) == 1
+          for: 5m
+          labels: {severity: critical}
+          annotations: {summary: "Falco not running"}
+        - alert: FalcoHighEventRate
+          expr: rate(falco_events[5m]) > 10
+          for: 5m
+          labels: {severity: warning}
+          annotations: {summary: "High event rate: {{ $value }}/sec"}

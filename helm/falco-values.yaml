@@ -1,0 +1,32 @@
+# Falco Helm Values - Compressed
+driver:
+  enabled: true
+  kind: modern_ebpf
+falco:
+  json_output: true
+  json_include_output_property: true
+  log_stderr: true
+  log_syslog: false
+  grpc: {enabled: true, bind_address: "unix:///var/run/falco/falco.sock"}
+  grpc_output: {enabled: true}
+  http_output: {enabled: true, url: "http://falco-falcosidekick:2801/"}
+  metrics: {enabled: true, interval: 15s, output_rule: true}
+falcosidekick:
+  enabled: true
+  webui: {enabled: true}
+  config:
+    alertmanager: {hostport: "http://prometheus-kube-prometheus-alertmanager:9093", minimumpriority: "warning", endpoint: "/api/v1/alerts"}
+serviceMonitor:
+  enabled: true
+  labels: {release: prometheus}
+controller:
+  kind: daemonset
+resources:
+  requests: {cpu: 100m, memory: 512Mi}
+  limits: {cpu: 1000m, memory: 1024Mi}
+tolerations:
+  - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+  - {key: node-role.kubernetes.io/master, operator: Exists, effect: NoSchedule}
+extra:
+  volumes: [{name: custom-rules-volume, configMap: {name: falco-custom-rules}}]
+  volumeMounts: [{name: custom-rules-volume, mountPath: /etc/falco/rules.d/custom-rules.yaml, subPath: custom-rules.yaml, readOnly: true}]

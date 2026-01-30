@@ -1,0 +1,90 @@
+# Custom Falco Rules - Container Security Monitoring
+- rule: Privilege Escalation via setuid
+  condition: spawned_process and proc.name in (sudo,su,pkexec,doas) and container.id != host
+  output: "Privilege escalation (user=%user.name cmd=%proc.cmdline container=%container.name pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [privilege_escalation,mitre_privilege_escalation]
+
+- rule: Container Running as Root
+  condition: spawned_process and container.id != host and user.uid=0 and not proc.name in (pause,tini)
+  output: "Root process (cmd=%proc.cmdline container=%container.name pod=%k8s.pod.name)"
+  priority: WARNING
+  tags: [privilege_escalation,best_practices]
+
+- rule: Privileged Container Started
+  condition: container_started and container.privileged=true
+  output: "Privileged container (image=%container.image.repository pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [privilege_escalation,mitre_privilege_escalation]
+
+- rule: Dangerous Capabilities Added
+  condition: container_started and (container.cap_permitted contains CAP_SYS_ADMIN or container.cap_permitted contains CAP_SYS_PTRACE or container.cap_permitted contains CAP_NET_ADMIN)
+  output: "Dangerous capabilities (caps=%container.cap_permitted pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [privilege_escalation,capabilities]
+
+- rule: Sensitive File - Etc Shadow
+  condition: open_read and container.id != host and fd.name=/etc/shadow
+  output: "Shadow file access (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [sensitive_mount,mitre_credential_access]
+
+- rule: Sensitive File - Etc Passwd Write
+  condition: open_write and container.id != host and fd.name=/etc/passwd
+  output: "Passwd write attempt (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [sensitive_mount,mitre_persistence]
+
+- rule: Docker Socket Access
+  condition: (open_read or open_write) and container.id != host and fd.name=/var/run/docker.sock
+  output: "Docker socket access - container escape risk (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [container_escape,mitre_privilege_escalation]
+
+- rule: K8s Secret Access
+  condition: open_read and container.id != host and fd.directory contains /var/run/secrets/kubernetes.io
+  output: "K8s secret access (file=%fd.name pod=%k8s.pod.name)"
+  priority: WARNING
+  tags: [sensitive_mount,kubernetes,secrets]
+
+- rule: Host Proc Access
+  condition: open_read and container.id != host and fd.directory=/host/proc
+  output: "Host /proc access (file=%fd.name pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [container_escape,host_access]
+
+- rule: Netcat Reverse Shell
+  condition: spawned_process and container.id != host and (proc.name in (nc,ncat,netcat) or proc.cmdline contains "/dev/tcp/")
+  output: "Netcat/reverse shell (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [network,reverse_shell,mitre_command_and_control]
+
+- rule: Crypto Mining Connection
+  condition: outbound and container.id != host and (fd.sport in (3333,4444,5555,7777,8888,9999,14444) or fd.sip.name contains "pool" or fd.sip.name contains "mining")
+  output: "Crypto mining connection (dest=%fd.sip:%fd.sport pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [network,cryptomining,mitre_resource_hijacking]
+
+- rule: Container Escape via nsenter
+  condition: spawned_process and container.id != host and proc.name=nsenter
+  output: "nsenter escape attempt (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [container_escape,mitre_privilege_escalation]
+
+- rule: Kernel Module Load
+  condition: spawned_process and container.id != host and proc.name in (insmod,modprobe)
+  output: "Kernel module load attempt (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: CRITICAL
+  tags: [container_escape,kernel]
+
+- rule: Shell Spawned in Container
+  condition: spawned_process and container.id != host and proc.name in (bash,sh,zsh,ksh,csh,fish,dash) and proc.tty != 0
+  output: "Shell spawned (shell=%proc.name parent=%proc.pname pod=%k8s.pod.name)"
+  priority: WARNING
+  tags: [shell,mitre_execution]
+
+- rule: Package Manager Executed
+  condition: spawned_process and container.id != host and proc.name in (apt,apt-get,yum,dnf,apk,pip,pip3,npm,gem)
+  output: "Package manager (cmd=%proc.cmdline pod=%k8s.pod.name)"
+  priority: NOTICE
+  tags: [package_manager,mitre_execution]

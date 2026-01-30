@@ -1,0 +1,22 @@
+# Alertmanager Config (applied via Prometheus Helm values, kept for reference)
+apiVersion: v1
+kind: Secret
+metadata: {name: alertmanager-config, namespace: monitoring}
+stringData:
+  alertmanager.yaml: |
+    global: {resolve_timeout: 5m}
+    route:
+      receiver: default
+      group_by: [alertname,namespace,severity]
+      group_wait: 10s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        - {match: {severity: critical}, receiver: critical, group_wait: 0s, repeat_interval: 5m}
+        - {match: {severity: warning}, receiver: warning, group_wait: 30s, repeat_interval: 1h}
+    receivers:
+      - {name: default, webhook_configs: [{url: "http://falco-falcosidekick-ui:2802/api/v1/alerts"}]}
+      - {name: critical, webhook_configs: [{url: "http://falco-falcosidekick-ui:2802/api/v1/alerts", send_resolved: true}]}
+      - {name: warning, webhook_configs: [{url: "http://falco-falcosidekick-ui:2802/api/v1/alerts", send_resolved: true}]}
+    inhibit_rules:
+      - {source_match: {severity: critical}, target_match: {severity: warning}, equal: [alertname, namespace]}
